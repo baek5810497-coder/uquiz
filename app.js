@@ -34,7 +34,7 @@
     store.lastDay = dayStr(today); save();
   })();
   const prog = (cat, lv) => (store.progress[cat] && store.progress[cat][lv]) || { best: 0, stars: 0 };
-  const unlocked = (cat, i) => i === 0 || prog(cat, LEVELS[i - 1].key).stars >= 1;
+  const unlocked = () => true; // 초급·중급·고급 모두 처음부터 자유롭게 고를 수 있어요
   const totalStars = () => DATA.reduce((s, c) => s + LEVELS.reduce((t, l) => t + prog(c.id, l.key).stars, 0), 0);
   const starsFor = (r) => (r >= 0.9 ? 3 : r >= 0.7 ? 2 : r >= 0.5 ? 1 : 0);
 
@@ -93,7 +93,8 @@
         <span class="bar"><i style="width:${Math.round((done / total) * 100)}%"></i></span>
         <span class="lvdots">${dots}</span></button>`;
     }).join('');
-    const greet = store.streak > 1 ? `연속 ${store.streak}일째 출석 중이에요` : '오늘 처음 왔네요, 반가워요!';
+    const greet = store.streak > 1 ? `벌써 ${store.streak}일 연속 왔네! 멋지다` : '안녕, 나는 몽이야! 반가워';
+    const hello = ['몽이랑<br>퀴즈 놀이 할 사람~?', '두근두근!<br>퀴즈 시간이야!', '오늘은 몇 개나<br>맞힐 수 있을까?', '누가누가 똑똑한지<br>겨뤄 볼까?', '머리 말랑말랑!<br>퀴즈 풀러 가자!'][Math.floor(Math.random() * 5)];
     setScreen('pink', `
       <div class="row between">
         <h1 class="jua" style="font-size:26px;color:var(--pinkt);margin:0">퀴즈몽</h1>
@@ -102,7 +103,7 @@
       <div class="card row" style="gap:14px;padding:14px 18px">
         ${mascot(64, 'happy')}
         <div style="display:flex;flex-direction:column;gap:4px">
-          <div class="jua" style="font-size:21px;line-height:1.25">안녕! 오늘도<br>퀴즈 한 판 할까?</div>
+          <div class="jua" style="font-size:21px;line-height:1.25">${hello}</div>
           <div class="muted" style="font-size:13px">${greet}</div>
         </div>
       </div>
@@ -146,7 +147,7 @@
         <div class="row"><button class="iconbtn" id="back" aria-label="홈으로">${chevron('l', 'currentColor')}</button><span class="jua" style="font-size:20px">${c.name} 퀴즈</span></div>
         <div class="row" style="gap:14px">
           <span class="card" style="width:72px;height:72px;border-radius:24px;display:grid;place-items:center;flex:none">${svgIcon(c.id, STROKE[c.theme], 42)}</span>
-          <span style="display:flex;flex-direction:column;gap:4px"><h1 class="jua" style="font-size:26px;line-height:1.2;margin:0">난이도를 골라요</h1><span class="muted" style="font-size:13px">별 1개 이상 받으면 다음 단계가 열려요</span></span>
+          <span style="display:flex;flex-direction:column;gap:4px"><h1 class="jua" style="font-size:26px;line-height:1.2;margin:0">난이도를 골라요</h1><span class="muted" style="font-size:13px">어느 단계든 마음대로 골라 도전해 봐!</span></span>
         </div>
         <div style="display:flex;flex-direction:column;gap:14px">${items}</div>
         <div style="flex:1"></div>
