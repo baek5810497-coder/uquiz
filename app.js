@@ -167,44 +167,72 @@
   }
 
   /* ---------- 폭죽 ---------- */
-  // 화면 맨 위에 겹친 캔버스에만 그려요. 클릭을 막지 않고, 화면이 바뀌면 바로 지워요.
-  const fx = { canvas: null, raf: 0, parts: [] };
-  const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 화면 맨 위에 겹친 캔버스에만 그려요. 클릭을 막지 않고, 다음 화면으로 넘어가면 바로 지워요.
+  const fx = { canvas: null, raf: 0, parts: [], rockets: [], timers: [] };
   function stopConfetti() {
-    cancelAnimationFrame(fx.raf); fx.raf = 0; fx.parts = [];
+    cancelAnimationFrame(fx.raf); fx.raf = 0; fx.parts = []; fx.rockets = [];
+    fx.timers.forEach(clearTimeout); fx.timers = [];
     if (fx.canvas) { fx.canvas.remove(); fx.canvas = null; }
   }
   function confetti(x, y) {
-    if (reduceMotion()) return;
     stopConfetti();
+    const W = document.documentElement.clientWidth || innerWidth; const H = document.documentElement.clientHeight || innerHeight;
     const c = document.createElement('canvas'); c.className = 'fx'; c.setAttribute('aria-hidden', 'true');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+    c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
     document.body.appendChild(c); fx.canvas = c;
     const g = c.getContext('2d'); g.scale(dpr, dpr);
-    const colors = ['#FF6F9C', '#FFC93C', '#3B8FD9', '#2BA97A', '#7B5CE0', '#FF9F45'];
-    const burst = (bx, by, count, power) => {
+    const colors = ['#FF6F9C', '#FFC93C', '#3B8FD9', '#2BA97A', '#7B5CE0', '#FF9F45', '#FF4F86'];
+    const pick = () => colors[Math.floor(Math.random() * colors.length)];
+    // 색종이: 맞힌 자리에서 터져요
+    const paper = (bx, by, count, power) => {
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2; const v = power * (0.4 + Math.random() * 0.8);
-        fx.parts.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.6, r: 3 + Math.random() * 4,
-          rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, c: colors[i % colors.length], shape: i % 3, life: 0 });
+        fx.parts.push({ kind: 'paper', x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.6, r: 3 + Math.random() * 4,
+          rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, c: pick(), shape: i % 3, life: 0, max: 100 });
       }
     };
-    burst(x, y, 70, 9);
-    setTimeout(() => { if (fx.canvas === c) { burst(innerWidth * 0.2, innerHeight * 0.35, 35, 7); burst(innerWidth * 0.8, innerHeight * 0.35, 35, 7); } }, 180);
+    // 불꽃: 아래에서 솟아올라 하늘에서 동그랗게 터져요
+    const spark = (bx, by) => {
+      const col = pick(); const n = 60;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2; const v = 3.6 + Math.random() * 3;
+        fx.parts.push({ kind: 'spark', x: bx, y: by, px: bx, py: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: i % 4 ? col : '#FFFFFF', life: 0, max: 55 + Math.random() * 20 });
+      }
+    };
+    const rocket = (sx, ty) => fx.rockets.push({ x: sx, y: H + 10, vy: -(Math.sqrt(2 * 0.6 * (H + 10 - ty))), ty });
+    paper(x, y, 80, 9);
+    [[0.25, 0.22, 0], [0.75, 0.18, 220], [0.5, 0.3, 420]].forEach(([fxp, fyp, t]) =>
+      fx.timers.push(setTimeout(() => { if (fx.canvas === c) rocket(W * fxp, H * fyp); }, t)));
     const tick = () => {
-      g.clearRect(0, 0, innerWidth, innerHeight);
-      fx.parts = fx.parts.filter((p) => p.life < 90 && p.y < innerHeight + 20);
+      g.clearRect(0, 0, W, H);
+      fx.rockets = fx.rockets.filter((r) => {
+        r.vy += 0.6; r.y += r.vy;
+        g.fillStyle = '#FFE08A'; g.beginPath(); g.arc(r.x, r.y, 3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,201,60,.5)'; g.fillRect(r.x - 1, r.y + 4, 2, 14);
+        if (r.vy >= -1 || r.y <= r.ty) { spark(r.x, r.y); return false; }
+        return true;
+      });
+      fx.parts = fx.parts.filter((p) => p.life < p.max && p.y < H + 30);
       for (const p of fx.parts) {
-        p.life++; p.vy += 0.28; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
-        g.save(); g.globalAlpha = Math.max(0, 1 - p.life / 90); g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = p.c;
-        if (p.shape === 0) g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
-        else if (p.shape === 1) { g.beginPath(); g.arc(0, 0, p.r * 0.7, 0, Math.PI * 2); g.fill(); }
-        else { g.beginPath(); g.moveTo(0, -p.r); g.lineTo(p.r, p.r); g.lineTo(-p.r, p.r); g.closePath(); g.fill(); }
-        g.restore();
+        p.life++; const fade = Math.max(0, 1 - p.life / p.max);
+        if (p.kind === 'spark') {
+          p.px = p.x; p.py = p.y; p.vx *= 0.96; p.vy = p.vy * 0.96 + 0.08; p.x += p.vx; p.y += p.vy;
+          g.globalAlpha = fade; g.strokeStyle = p.c; g.lineWidth = 3.5; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(p.px, p.py); g.lineTo(p.x, p.y); g.stroke();
+        } else {
+          p.vy += 0.28; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+          g.save(); g.globalAlpha = fade; g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = p.c;
+          if (p.shape === 0) g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+          else if (p.shape === 1) { g.beginPath(); g.arc(0, 0, p.r * 0.7, 0, Math.PI * 2); g.fill(); }
+          else { g.beginPath(); g.moveTo(0, -p.r); g.lineTo(p.r, p.r); g.lineTo(-p.r, p.r); g.closePath(); g.fill(); }
+          g.restore();
+        }
       }
-      if (fx.parts.length) fx.raf = requestAnimationFrame(tick); else stopConfetti();
+      g.globalAlpha = 1;
+      if (fx.parts.length || fx.rockets.length || fx.timers.some(Boolean) && performance.now() - t0 < 700) fx.raf = requestAnimationFrame(tick); else stopConfetti();
     };
+    const t0 = performance.now();
     fx.raf = requestAnimationFrame(tick);
   }
 
@@ -252,7 +280,7 @@
       <div class="card qcard rise" style="box-shadow:0 6px 0 var(--tsh)">
         ${tags}
         ${visual}
-        <h1 class="jua qtext">${esc(q.q)}</h1>
+        <h1 class="jua qtext${q.q.length > 44 ? ' long' : ''}">${esc(q.q)}</h1>
       </div>
       ${body}
       <div id="fb" aria-live="polite"></div>
