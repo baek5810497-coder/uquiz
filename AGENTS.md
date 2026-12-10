@@ -39,6 +39,8 @@
 13. 초급·중급·고급 **잠금 없이 자유 선택**
 14. 홈 인사말을 초·중등 눈높이로 → 최종 **“두근두근! 퀴즈 시간이야!”** 고정
 15. 다른 사람이 접속할 수 있는 링크 → GitHub Pages (main 브랜치)
+16. 휴대폰 앱 설치 → PWA (9장)
+17. 정답 **효과음** 추가, 단답형은 **마이크 버튼으로 음성 답하기** (11장)
 
 ---
 
@@ -60,7 +62,7 @@ AGENTS.md    이 문서
 | 구역 | 하는 일 |
 | --- | --- |
 | 상수 | `LEVELS`(초·중·고), `LEVEL_DESC`, 카테고리 아이콘 SVG, 색 |
-| 저장 | localStorage 키 `quizmong-v1` → `{ progress, streak, lastDay, played }` |
+| 저장 | localStorage 키 `quizmong-v1` → `{ progress, streak, lastDay, played, sound }` (`sound`: 효과음 켜짐 여부, 기본 true) |
 | 도우미 | `esc`(HTML 이스케이프), `shuffle`, `flagEmoji`, `mascot(size, mood)`, `setScreen`, `toast` |
 | 홈 | 카테고리 카드 4개, 별 개수, 인사말, ‘랜덤 10문제 도전’ |
 | 난이도 | 초·중·고 선택 (`unlocked = () => true` → 모두 열림) |
@@ -225,3 +227,21 @@ node -e "global.window={};require('./data.js');for(const c of window.QUIZ_DATA){
 - 디자인 시안은 claude.ai 디자인 캔버스로 만들었음 (홈, 난이도, 문제(수도·국기), 결과 5개 화면). 현재 앱이 시안보다 최신이에요.
 - 같은 앱을 claude.ai 아티팩트 ‘퀴즈몽’으로도 올렸지만, 그 링크는 소유자만 열 수 있어요. 학생 공유는 GitHub Pages 주소를 쓰세요.
 - 커밋 메시지는 한국어로 짧게 썼어요.
+
+## 11. 효과음과 음성 답하기
+
+**효과음** (`app.js` ‘효과음’ 구역, 소리 파일 없이 Web Audio로 합성)
+- `sfx.correct()`: 정답 때 ‘딩동댕’(도·미·솔 삼각파 + 높은 반짝임). `feedback()`에서 폭죽과 함께 호출
+- `sfx.pop()`: 불꽃이 터질 때 ‘팡’(잡음 + 대역 필터). 폭죽의 `spark()` 안에서 호출 → `stopConfetti()`가 타이머를 지우므로 다음 화면에서 소리 안 남
+- 오답 소리는 없음 (요청 범위 밖)
+- 휴대폰은 화면을 한 번 눌러야 소리가 나서, 첫 `pointerdown`/`keydown`에서 AudioContext를 깨움
+- 홈 오른쪽 위 스피커 버튼(`#snd`)으로 끄고 켬 → `store.sound`에 저장
+
+**음성 답하기** (‘음성으로 답하기’ 구역 + 문제 풀기의 단답형 부분)
+- `SpeechRecognition || webkitSpeechRecognition`이 있을 때만 입력칸 오른쪽에 마이크 버튼(`#mic`)이 생김 (없으면 버튼 자체가 안 보임)
+- `ko-KR`, 중간 결과 표시, 후보 5개(`maxAlternatives`) 중 하나라도 `a`/`alt`와 맞으면(`norm()` 비교) 바로 정답 처리
+- 틀리면 들은 말을 입력칸에 넣고 “확인을 누르거나 고쳐 써요” 안내 → 바로 오답 처리하지 않음 (음성 인식 실수 대비)
+- 마이크 권한 거부, 안 들림, 인터넷 끊김은 힌트 줄(`#hinttext`)에 안내
+- `setScreen()`이 `stopVoice()`를 불러 다음 화면으로 결과가 새지 않음
+- https(GitHub Pages)나 localhost에서만 마이크 사용 가능. 음성 인식은 브라우저가 인터넷으로 처리하므로 오프라인에서는 안 됨. 카카오톡 안 브라우저·파이어폭스는 지원 안 될 수 있음
+- 테스트: Playwright에서 `webkitSpeechRecognition`을 가짜로 바꿔 정답·오답·안 들림을 확인

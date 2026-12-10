@@ -43,6 +43,8 @@
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const flagEmoji = (code) => String.fromCodePoint(...[...code].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
   const svgIcon = (id, color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg>`;
+  const spk = (on) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>${on ? '<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>' : '<path d="M16 9.5l5 5M21 9.5l-5 5"/>'}</svg>`;
+  const micIcon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>';
   const star = (s, on) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="${on ? '#FFC93C' : 'none'}" stroke="${on ? '#E8A800' : '#C9BCD9'}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
   const chevron = (dir, color) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir === 'l' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'}"/></svg>`;
   function mascot(size, mood) {
@@ -67,6 +69,7 @@
   }
   function setScreen(theme, html, blobs) {
     if (typeof stopConfetti === 'function') stopConfetti();
+    if (typeof stopVoice === 'function') stopVoice();
     app.className = 't-' + theme;
     app.style.background = 'var(--page)';
     const b = blobs || [];
@@ -78,6 +81,56 @@
     const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
   }
+
+  /* ---------- 효과음 (Web Audio로 직접 만든 소리, 파일 없음) ---------- */
+  if (store.sound === undefined) store.sound = true;
+  let actx = null;
+  const audio = () => {
+    if (!store.sound) return null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!actx) { try { actx = new AC(); } catch (e) { return null; } }
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+    return actx;
+  };
+  // 휴대폰은 사용자가 화면을 눌러야 소리가 켜져요 → 처음 누를 때 미리 깨워 둠
+  ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => audio(), { passive: true }));
+  const tone = (c, freq, at, dur, type, vol) => {
+    const o = c.createOscillator(); const g = c.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g).connect(c.destination); o.start(at); o.stop(at + dur + 0.05);
+  };
+  const sfx = {
+    // 딩동댕! (도·미·솔 + 반짝이는 높은 소리)
+    correct() {
+      const c = audio(); if (!c) return;
+      const t = c.currentTime + 0.02;
+      [[1046.5, 0], [1318.5, 0.12], [1568, 0.24]].forEach(([f, d]) => {
+        tone(c, f, t + d, 0.45, 'triangle', 0.22);
+        tone(c, f * 2, t + d, 0.25, 'sine', 0.05);
+      });
+      tone(c, 2093, t + 0.38, 0.6, 'sine', 0.08);
+    },
+    // 불꽃이 터지는 '팡'
+    pop() {
+      const c = audio(); if (!c) return;
+      const t = c.currentTime; const len = Math.floor(c.sampleRate * 0.35);
+      const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      const src = c.createBufferSource(); src.buffer = buf;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 700; f.Q.value = 0.8;
+      const g = c.createGain(); g.gain.value = 0.35;
+      src.connect(f).connect(g).connect(c.destination); src.start(t);
+    }
+  };
+
+  /* ---------- 음성으로 답하기 (Web Speech 음성 인식) ---------- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let voice = null;
+  function stopVoice() { if (voice) { const v = voice; voice = null; try { v.abort(); } catch (e) {} } }
 
   /* ---------- 휴대폰에 설치 (PWA) ---------- */
   let installEvt = null;
@@ -137,7 +190,10 @@
     setScreen('pink', `
       <div class="row between">
         <h1 class="jua" style="font-size:26px;color:var(--pinkt);margin:0">퀴즈몽</h1>
-        <div class="pill jua" aria-label="모은 별 ${totalStars()}개">${star(18, true)} ${totalStars()}</div>
+        <div class="row" style="gap:8px">
+          <button class="pill jua sndbtn" id="snd" aria-pressed="${store.sound}" aria-label="효과음 ${store.sound ? '켜짐' : '꺼짐'}">${spk(store.sound)}</button>
+          <div class="pill jua" aria-label="모은 별 ${totalStars()}개">${star(18, true)} ${totalStars()}</div>
+        </div>
       </div>
       <div class="card row" style="gap:14px;padding:14px 18px">
         ${mascot(64, 'happy')}
@@ -161,6 +217,13 @@
         ${chevron('r', 'currentColor')}
       </button>`, ['width:220px;height:220px;top:-90px;right:-70px', 'width:120px;height:120px;top:150px;left:-60px']);
     const ib = app.querySelector('#install'); if (ib) ib.addEventListener('click', install);
+    const sb = app.querySelector('#snd');
+    sb.addEventListener('click', () => {
+      store.sound = !store.sound; save();
+      sb.innerHTML = spk(store.sound); sb.setAttribute('aria-pressed', store.sound); sb.setAttribute('aria-label', '효과음 ' + (store.sound ? '켜짐' : '꺼짐'));
+      if (store.sound) sfx.correct();
+      toast(store.sound ? '효과음을 켰어!' : '효과음을 껐어');
+    });
     app.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => levelScreen(b.dataset.cat)));
     app.querySelector('#random').addEventListener('click', () => {
       const pool = [];
@@ -240,6 +303,7 @@
     };
     // 불꽃: 아래에서 솟아올라 하늘에서 동그랗게 터져요
     const spark = (bx, by) => {
+      sfx.pop();
       const col = pick(); const n = 60;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2; const v = 3.6 + Math.random() * 3;
@@ -303,7 +367,10 @@
     const body = short
       ? `<form class="short" id="sform" autocomplete="off">
           <label for="ans" class="sr">정답 입력</label>
-          <input id="ans" class="ans jua" type="text" inputmode="text" maxlength="30" placeholder="정답을 써 보세요" enterkeyhint="done">
+          <div class="ansrow">
+            <input id="ans" class="ans jua" type="text" inputmode="text" maxlength="30" placeholder="${SR ? '정답을 쓰거나 말해 보세요' : '정답을 써 보세요'}" enterkeyhint="done">
+            ${SR ? `<button type="button" class="mic" id="mic" aria-label="말로 답하기">${micIcon}</button>` : ''}
+          </div>
           <button class="big jua" type="submit" id="submit" style="min-height:52px;font-size:18px">확인</button>
           <div class="row" style="gap:10px">
             <button type="button" class="big jua ghost" id="hint" style="min-height:46px;font-size:16px">힌트 보기</button>
@@ -341,6 +408,7 @@
         run.right++;
         const r = (from || app.querySelector('.qcard')).getBoundingClientRect();
         confetti(r.left + r.width / 2, r.top + r.height / 2);
+        sfx.correct();
       } else run.wrong.push(q);
       app.querySelector('#fb').innerHTML = `<div class="fb rise">${mascot(58, ok ? 'joy' : 'sad')}
         <div class="bubble"><div class="jua" style="font-size:18px;color:${ok ? 'var(--okt)' : 'var(--not)'}">${ok ? '딩동댕! 정답이에요' : '아쉬워요! 정답은 ' + esc(q.a)}</div>
@@ -352,9 +420,9 @@
       const accepted = [q.a, ...(q.alt || [])].map(norm);
       let hints = 0;
       const finish = (ok) => {
-        input.readOnly = true; form.querySelectorAll('button').forEach((b) => { b.disabled = true; b.hidden = true; }); form.querySelector('.row').hidden = true;
+        stopVoice(); app.querySelector('#hinttext').textContent = ''; input.readOnly = true; form.querySelectorAll('button').forEach((b) => { b.disabled = true; b.hidden = true; }); form.querySelector('.row').hidden = true;
         input.classList.add(ok ? 'ok' : 'no', ok ? 'pop' : 'shake');
-        if (!ok) { const show = document.createElement('div'); show.className = 'ans ok jua'; show.textContent = '✓ ' + q.a; show.style.textAlign = 'center'; input.after(show); }
+        if (!ok) { const show = document.createElement('div'); show.className = 'ans ok jua'; show.textContent = '✓ ' + q.a; show.style.textAlign = 'center'; input.parentNode.after(show); }
         feedback(ok, input);
       };
       form.addEventListener('submit', (e) => {
@@ -370,6 +438,43 @@
         input.focus();
       });
       app.querySelector('#giveup').addEventListener('click', () => { if (!done) finish(false); });
+      const mic = app.querySelector('#mic');
+      if (mic) {
+        const say = (t) => { app.querySelector('#hinttext').textContent = t; };
+        const reset = () => { mic.classList.remove('on'); mic.setAttribute('aria-label', '말로 답하기'); };
+        mic.addEventListener('click', () => {
+          if (done) return;
+          if (voice) { stopVoice(); reset(); say(''); return; }
+          let r;
+          try { r = new SR(); } catch (e) { say('이 브라우저에서는 말로 답하기가 안 돼요'); return; }
+          r.lang = 'ko-KR'; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+          let heard = '';
+          r.onresult = (e) => {
+            if (voice !== r) return;
+            const res = e.results[e.results.length - 1];
+            heard = res[0].transcript.trim(); input.value = heard;
+            if (!res.isFinal) return;
+            const alts = [...res].map((x) => x.transcript);
+            const hit = alts.find((t) => accepted.includes(norm(t)));
+            if (hit) { input.value = hit.trim(); finish(true); }
+          };
+          r.onerror = (e) => {
+            if (voice !== r) return;
+            if (e.error === 'not-allowed' || e.error === 'service-not-allowed') say('마이크를 쓸 수 있게 허락해 주세요 (주소창 옆 설정)');
+            else if (e.error === 'no-speech') say('잘 안 들렸어. 마이크를 다시 누르고 말해 줘');
+            else if (e.error === 'network') say('인터넷이 연결돼야 말로 답할 수 있어요');
+            else if (e.error !== 'aborted') say('다시 한 번 눌러서 말해 줘');
+          };
+          r.onend = () => {
+            if (voice !== r) return;
+            voice = null; reset();
+            if (!done && heard) say('“' + heard + '”(이)라고 들었어요. 맞으면 확인을 누르고, 아니면 고쳐 써요');
+          };
+          voice = r;
+          try { r.start(); } catch (e) { voice = null; say('다시 한 번 눌러서 말해 줘'); return; }
+          mic.classList.add('on'); mic.setAttribute('aria-label', '듣는 중, 누르면 멈춰요'); say('듣는 중이야… 정답을 말해 봐!');
+        });
+      }
       input.focus({ preventScroll: true });
     } else {
       const opts = [...app.querySelectorAll('.opt')];
