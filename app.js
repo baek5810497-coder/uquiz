@@ -66,6 +66,7 @@
       ${mood === 'crown' ? '<path d="M43 66 Q50 74 57 66" fill="#FF8FB1" stroke="#3A2E4F" stroke-width="2.5" stroke-linecap="round"/>' : mouth}</svg>`;
   }
   function setScreen(theme, html, blobs) {
+    if (typeof stopConfetti === 'function') stopConfetti();
     app.className = 't-' + theme;
     app.style.background = 'var(--page)';
     const b = blobs || [];
@@ -165,10 +166,53 @@
     render();
   }
 
+  /* ---------- 폭죽 ---------- */
+  // 화면 맨 위에 겹친 캔버스에만 그려요. 클릭을 막지 않고, 화면이 바뀌면 바로 지워요.
+  const fx = { canvas: null, raf: 0, parts: [] };
+  const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function stopConfetti() {
+    cancelAnimationFrame(fx.raf); fx.raf = 0; fx.parts = [];
+    if (fx.canvas) { fx.canvas.remove(); fx.canvas = null; }
+  }
+  function confetti(x, y) {
+    if (reduceMotion()) return;
+    stopConfetti();
+    const c = document.createElement('canvas'); c.className = 'fx'; c.setAttribute('aria-hidden', 'true');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+    document.body.appendChild(c); fx.canvas = c;
+    const g = c.getContext('2d'); g.scale(dpr, dpr);
+    const colors = ['#FF6F9C', '#FFC93C', '#3B8FD9', '#2BA97A', '#7B5CE0', '#FF9F45'];
+    const burst = (bx, by, count, power) => {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2; const v = power * (0.4 + Math.random() * 0.8);
+        fx.parts.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.6, r: 3 + Math.random() * 4,
+          rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, c: colors[i % colors.length], shape: i % 3, life: 0 });
+      }
+    };
+    burst(x, y, 70, 9);
+    setTimeout(() => { if (fx.canvas === c) { burst(innerWidth * 0.2, innerHeight * 0.35, 35, 7); burst(innerWidth * 0.8, innerHeight * 0.35, 35, 7); } }, 180);
+    const tick = () => {
+      g.clearRect(0, 0, innerWidth, innerHeight);
+      fx.parts = fx.parts.filter((p) => p.life < 90 && p.y < innerHeight + 20);
+      for (const p of fx.parts) {
+        p.life++; p.vy += 0.28; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        g.save(); g.globalAlpha = Math.max(0, 1 - p.life / 90); g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = p.c;
+        if (p.shape === 0) g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+        else if (p.shape === 1) { g.beginPath(); g.arc(0, 0, p.r * 0.7, 0, Math.PI * 2); g.fill(); }
+        else { g.beginPath(); g.moveTo(0, -p.r); g.lineTo(p.r, p.r); g.lineTo(-p.r, p.r); g.closePath(); g.fill(); }
+        g.restore();
+      }
+      if (fx.parts.length) fx.raf = requestAnimationFrame(tick); else stopConfetti();
+    };
+    fx.raf = requestAnimationFrame(tick);
+  }
+
   /* ---------- 문제 풀기 ---------- */
+  const norm = (t) => String(t).toLowerCase().replace(/[\s.,!?~'"’‘“”·\-()]/g, '');
   function startQuiz(run) {
     run.i = 0; run.right = 0; run.wrong = []; run.t0 = Date.now();
-    run.questions = run.questions.map((q) => ({ ...q, opts: shuffle([q.a, ...q.w]) }));
+    run.questions = run.questions.map((q) => ({ ...q, opts: q.type === 'short' ? null : shuffle([q.a, ...q.w]) }));
     question(run);
   }
   function question(run) {
@@ -178,6 +222,22 @@
     const visual = q.f
       ? `<div class="flag" role="img" aria-label="국기 그림">${flagEmoji(q.f)}</div>`
       : run.cat ? '' : `<span class="ico" style="background:var(--tbg)">${svgIcon(q.cat, '#C2325F', 30)}</span>`;
+    const tags = `<span class="row" style="gap:6px;flex-wrap:wrap;justify-content:center">
+        <span class="qtag jua">Q${run.i + 1}${run.cat ? '' : ' · ' + catName}</span>
+        ${q.ep ? `<span class="qtag jua" style="background:#FF6F9C;color:#FFFFFF">방송 기출 · ${esc(q.ep)}</span>` : ''}</span>`;
+    const short = q.type === 'short';
+    const body = short
+      ? `<form class="short" id="sform" autocomplete="off">
+          <label for="ans" class="sr">정답 입력</label>
+          <input id="ans" class="ans jua" type="text" inputmode="text" maxlength="30" placeholder="정답을 써 보세요" enterkeyhint="done">
+          <button class="big jua" type="submit" id="submit" style="min-height:52px;font-size:18px">확인</button>
+          <div class="row" style="gap:10px">
+            <button type="button" class="big jua ghost" id="hint" style="min-height:46px;font-size:16px">힌트 보기</button>
+            <button type="button" class="big jua ghost" id="giveup" style="min-height:46px;font-size:16px">모르겠어요</button>
+          </div>
+          <div id="hinttext" class="muted" style="text-align:center;min-height:1.5em" aria-live="polite"></div>
+        </form>`
+      : `<div class="opts">${q.opts.map((o, k) => `<button class="opt jua" data-k="${k}"><span class="sr">${k + 1}번 </span>${esc(o)}</button>`).join('')}</div>`;
     setScreen(run.theme, `
       <div class="row between">
         <button class="iconbtn" id="quit" aria-label="그만하고 나가기">${chevron('l', 'currentColor')}</button>
@@ -190,28 +250,63 @@
         <span class="jua" style="font-size:15px;color:var(--tacc)">${run.i + 1} / ${n}</span>
       </div>
       <div class="card qcard rise" style="box-shadow:0 6px 0 var(--tsh)">
-        <span class="qtag jua">Q${run.i + 1}${run.cat ? '' : ' · ' + catName}</span>
+        ${tags}
         ${visual}
         <h1 class="jua qtext">${esc(q.q)}</h1>
       </div>
-      <div class="opts">${q.opts.map((o, k) => `<button class="opt jua" data-k="${k}"><span class="sr">${k + 1}번 </span>${esc(o)}</button>`).join('')}</div>
+      ${body}
       <div id="fb" aria-live="polite"></div>
       <div style="flex:1"></div>
       <button class="big jua" id="next" disabled>${run.i + 1 === n ? '결과 보기' : '다음 문제'} ${chevron('r', 'currentColor')}</button>`,
     ['width:200px;height:200px;top:-80px;left:-60px']);
-    const opts = [...app.querySelectorAll('.opt')]; const next = app.querySelector('#next');
-    const answer = (k) => {
-      if (!next.disabled) return;
-      const ok = q.opts[k] === q.a;
-      opts.forEach((b, j) => { b.disabled = true; if (q.opts[j] === q.a) b.classList.add('ok', 'pop'); else if (j === k) b.classList.add('no', 'shake'); });
-      const okBtn = opts.find((b) => b.classList.contains('ok')); okBtn.insertAdjacentHTML('afterbegin', '✓ ');
-      if (ok) run.right++; else run.wrong.push(q);
+    const next = app.querySelector('#next');
+    let done = false;
+    const feedback = (ok, from) => {
+      done = true;
+      if (ok) {
+        run.right++;
+        const r = (from || app.querySelector('.qcard')).getBoundingClientRect();
+        confetti(r.left + r.width / 2, r.top + r.height / 2);
+      } else run.wrong.push(q);
       app.querySelector('#fb').innerHTML = `<div class="fb rise">${mascot(58, ok ? 'joy' : 'sad')}
         <div class="bubble"><div class="jua" style="font-size:18px;color:${ok ? 'var(--okt)' : 'var(--not)'}">${ok ? '딩동댕! 정답이에요' : '아쉬워요! 정답은 ' + esc(q.a)}</div>
         <div style="font-size:14px;line-height:1.5;color:var(--muted)">${esc(q.e)}</div></div></div>`;
       next.disabled = false; next.focus();
     };
-    opts.forEach((b) => b.addEventListener('click', () => answer(+b.dataset.k)));
+    if (short) {
+      const input = app.querySelector('#ans'); const form = app.querySelector('#sform');
+      const accepted = [q.a, ...(q.alt || [])].map(norm);
+      let hints = 0;
+      const finish = (ok) => {
+        input.readOnly = true; form.querySelectorAll('button').forEach((b) => { b.disabled = true; b.hidden = true; }); form.querySelector('.row').hidden = true;
+        input.classList.add(ok ? 'ok' : 'no', ok ? 'pop' : 'shake');
+        if (!ok) { const show = document.createElement('div'); show.className = 'ans ok jua'; show.textContent = '✓ ' + q.a; show.style.textAlign = 'center'; input.after(show); }
+        feedback(ok, input);
+      };
+      form.addEventListener('submit', (e) => {
+        e.preventDefault(); if (done) return;
+        const v = input.value.trim();
+        if (!v) { input.focus(); app.querySelector('#hinttext').textContent = '정답을 먼저 써 주세요'; return; }
+        finish(accepted.includes(norm(v)));
+      });
+      app.querySelector('#hint').addEventListener('click', () => {
+        const chars = [...q.a.replace(/\s/g, '')];
+        hints = Math.min(hints + 1, Math.max(1, chars.length - 1));
+        app.querySelector('#hinttext').textContent = `${chars.length}글자 · ${chars.slice(0, hints).join('')}${'○'.repeat(chars.length - hints)}`;
+        input.focus();
+      });
+      app.querySelector('#giveup').addEventListener('click', () => { if (!done) finish(false); });
+      input.focus({ preventScroll: true });
+    } else {
+      const opts = [...app.querySelectorAll('.opt')];
+      opts.forEach((b) => b.addEventListener('click', () => {
+        if (done) return;
+        const k = +b.dataset.k; const ok = q.opts[k] === q.a;
+        opts.forEach((o, j) => { o.disabled = true; if (q.opts[j] === q.a) o.classList.add('ok', 'pop'); else if (j === k) o.classList.add('no', 'shake'); });
+        opts.find((o) => o.classList.contains('ok')).insertAdjacentHTML('afterbegin', '✓ ');
+        feedback(ok, b);
+      }));
+    }
     next.addEventListener('click', () => { run.i++; if (run.i < n) question(run); else result(run); });
     app.querySelector('#quit').addEventListener('click', () => (run.cat ? levelScreen(run.cat, LEVELS.findIndex((l) => l.key === run.level)) : home()));
   }
