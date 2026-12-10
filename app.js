@@ -79,6 +79,46 @@
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
   }
 
+  /* ---------- 휴대폰에 설치 (PWA) ---------- */
+  let installEvt = null;
+  const ua = navigator.userAgent || '';
+  const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
+  try {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  } catch (e) {}
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; const b = document.getElementById('install'); if (b) b.hidden = false; });
+  window.addEventListener('appinstalled', () => { installEvt = null; const b = document.getElementById('install'); if (b) b.hidden = true; toast('설치 완료! 홈 화면에서 몽이를 찾아 봐'); });
+  function installSheet() {
+    const steps = inApp
+      ? ['오른쪽 위나 아래의 <b>⋮ 또는 ···</b> 버튼을 눌러요.', '<b>다른 브라우저로 열기</b>(사파리·크롬)를 골라요.', '새로 열린 화면에서 다시 <b>내 폰에 설치하기</b>를 눌러요.']
+      : isIOS
+        ? ['<b>사파리</b>로 이 페이지를 열어요.', '아래쪽(또는 위쪽)의 <b>공유 버튼</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="공유"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> 을 눌러요.', '<b>홈 화면에 추가</b>를 누르고, 오른쪽 위 <b>추가</b>를 눌러요.']
+        : ['<b>크롬</b>이나 <b>삼성 인터넷</b>으로 이 페이지를 열어요.', '오른쪽 위(또는 아래) <b>⋮ / ≡ 메뉴</b>를 눌러요.', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 눌러요.'];
+    const el = document.createElement('div'); el.className = 'sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '설치 방법');
+    el.innerHTML = `<div><div class="row" style="gap:12px">${mascot(52, 'joy')}<h2 class="jua" style="margin:0;font-size:22px">몽이를 내 폰에 데려가기</h2></div>
+      <ol>${steps.map((t) => `<li>${t}</li>`).join('')}</ol>
+      <span class="muted" style="font-size:13px">설치하면 앱처럼 홈 화면에서 바로 열리고, 인터넷이 없어도 풀 수 있어요.</span>
+      <button class="big jua t-pink" id="sheetok">알겠어!</button></div>`;
+    document.body.appendChild(el);
+    const close = () => el.remove();
+    el.addEventListener('click', (e) => { if (e.target === el) close(); });
+    el.querySelector('#sheetok').addEventListener('click', close);
+    el.querySelector('#sheetok').focus();
+  }
+  async function install() {
+    if (installEvt) {
+      installEvt.prompt();
+      try { await installEvt.userChoice; } catch (e) {}
+      installEvt = null;
+      return;
+    }
+    installSheet();
+  }
+
   /* ---------- 홈 ---------- */
   function home() {
     const cards = DATA.map((c) => {
@@ -114,7 +154,13 @@
       <button class="banner" id="random">
         <span style="display:flex;flex-direction:column;gap:2px"><span class="jua" style="font-size:19px">랜덤 10문제 도전!</span><span style="font-size:12px">4가지 퀴즈 초급·중급에서 골고루 섞어요</span></span>
         ${chevron('r', '#FFFFFF')}
+      </button>
+      <button class="install" id="install" ${isStandalone() ? 'hidden' : ''}>
+        <span class="ico" style="background:#FFE3EE;width:44px;height:44px;border-radius:14px;flex:none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E0457A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3"/></svg></span>
+        <span style="display:flex;flex-direction:column;gap:1px;flex:1"><span class="jua" style="font-size:17px">몽이를 내 폰에 설치하기</span><span class="muted" style="font-size:12px">홈 화면에서 앱처럼 바로 열어요</span></span>
+        ${chevron('r', 'currentColor')}
       </button>`, ['width:220px;height:220px;top:-90px;right:-70px', 'width:120px;height:120px;top:150px;left:-60px']);
+    const ib = app.querySelector('#install'); if (ib) ib.addEventListener('click', install);
     app.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => levelScreen(b.dataset.cat)));
     app.querySelector('#random').addEventListener('click', () => {
       const pool = [];

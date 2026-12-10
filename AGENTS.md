@@ -48,6 +48,9 @@
 index.html   화면 뼈대 + 모든 CSS (테마 색, 다크 모드, 애니메이션)
 app.js       화면 전환과 게임 로직 (한 개의 { } 블록, 전역 오염 없음)
 data.js      문제 데이터 → window.QUIZ_DATA
+manifest.webmanifest  설치 정보 (이름, 아이콘, 색, standalone)
+sw.js        서비스 워커: 앱 파일은 네트워크 먼저(오프라인이면 캐시), 글꼴은 캐시 먼저
+icons/       앱 아이콘 (192, 512, maskable 512, apple-touch 180, favicon 32) — 몽이 얼굴, 분홍 바탕
 README.md    사용자용 간단 소개
 AGENTS.md    이 문서
 ```
@@ -204,7 +207,20 @@ node -e "global.window={};require('./data.js');for(const c of window.QUIZ_DATA){
 
 ---
 
-## 9. 기타 기록
+## 9. 휴대폰 설치 (PWA)
+
+- 요청: “핸드폰 앱으로는 설치가 안 돼” → PWA로 만들어 해결
+- 홈 화면 맨 아래 **‘몽이를 내 폰에 설치하기’** 버튼 (이미 설치된 앱으로 열면 숨김)
+  - 안드로이드 크롬/삼성 인터넷: `beforeinstallprompt`를 받아 두었다가 버튼을 누르면 설치 창
+  - 아이폰(사파리): 설치 창이 없어서 ‘공유 → 홈 화면에 추가’ 안내 시트
+  - 카카오톡·네이버 등 앱 안 브라우저: ‘다른 브라우저로 열기’ 안내 (학생들이 링크를 카톡으로 받는 경우가 많음)
+- 노치 대응: `viewport-fit=cover` + `env(safe-area-inset-*)` 여백
+- 모든 경로는 상대 경로(`./`)라 GitHub Pages 하위 주소(`/uquiz/`)에서 동작
+- 서비스 워커는 https나 localhost에서만 등록. claude.ai 아티팩트 화면에서는 등록되지 않음(정상)
+- 확인 방법: `python3 -m http.server` 로 띄운 뒤 Chrome CDP `Page.getInstallabilityErrors` 가 빈 배열, 오프라인 새로고침에도 홈이 열림
+- 새 파일을 추가해 캐시 목록(`SHELL`)이 바뀌면 `sw.js`의 `VERSION`을 올리기
+
+## 10. 기타 기록
 
 - 디자인 시안은 claude.ai 디자인 캔버스로 만들었음 (홈, 난이도, 문제(수도·국기), 결과 5개 화면). 현재 앱이 시안보다 최신이에요.
 - 같은 앱을 claude.ai 아티팩트 ‘퀴즈몽’으로도 올렸지만, 그 링크는 소유자만 열 수 있어요. 학생 공유는 GitHub Pages 주소를 쓰세요.

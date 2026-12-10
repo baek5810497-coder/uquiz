@@ -1,0 +1,18 @@
+{
+  "name": "퀴즈몽",
+  "short_name": "퀴즈몽",
+  "description": "나라 수도, 유퀴즈, 넌센스, 세계 국기 퀴즈를 초급·중급·고급으로 푸는 귀여운 퀴즈 앱",
+  "lang": "ko",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF4F8",
+  "theme_color": "#FF6F9C",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
