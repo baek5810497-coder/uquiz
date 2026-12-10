@@ -94,7 +94,6 @@
         <span class="lvdots">${dots}</span></button>`;
     }).join('');
     const greet = store.streak > 1 ? `벌써 ${store.streak}일 연속 왔네! 멋지다` : '안녕, 나는 몽이야! 반가워';
-    const hello = ['몽이랑<br>퀴즈 놀이 할 사람~?', '두근두근!<br>퀴즈 시간이야!', '오늘은 몇 개나<br>맞힐 수 있을까?', '누가누가 똑똑한지<br>겨뤄 볼까?', '머리 말랑말랑!<br>퀴즈 풀러 가자!'][Math.floor(Math.random() * 5)];
     setScreen('pink', `
       <div class="row between">
         <h1 class="jua" style="font-size:26px;color:var(--pinkt);margin:0">퀴즈몽</h1>
@@ -103,7 +102,7 @@
       <div class="card row" style="gap:14px;padding:14px 18px">
         ${mascot(64, 'happy')}
         <div style="display:flex;flex-direction:column;gap:4px">
-          <div class="jua" style="font-size:21px;line-height:1.25">${hello}</div>
+          <div class="jua" style="font-size:21px;line-height:1.25">두근두근!<br>퀴즈 시간이야!</div>
           <div class="muted" style="font-size:13px">${greet}</div>
         </div>
       </div>
